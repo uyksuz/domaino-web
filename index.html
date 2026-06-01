@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Domaino</title>
+<script data-cfasync="false" src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script data-cfasync="false" src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script data-cfasync="false" src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#09090b;--bg2:#111113;--bg3:#18181b;--bg4:#27272a;
+    --text:#fafafa;--muted:#71717a;--muted2:#52525b;
+    --green:#10b981;--green-dark:#065f46;--green-bg:#052e16;
+    --red:#ef4444;--red-bg:#450a0a;
+    --blue:#3b82f6;--yellow:#f59e0b;
+    --border:#27272a;--radius:12px;
+  }
+  body.light{
+    --bg:#f4f4f5;--bg2:#e4e4e7;--bg3:#ffffff;--bg4:#e4e4e7;
+    --text:#09090b;--muted:#71717a;--muted2:#a1a1aa;
+    --green:#059669;--green-dark:#065f46;--green-bg:#d1fae5;
+    --red:#dc2626;--red-bg:#fee2e2;
+    --border:#d4d4d8;
+  }
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh;transition:background .2s,color .2s}
+  .btn-theme{background:none;border:none;cursor:pointer;font-size:16px;padding:4px 6px;border-radius:6px;transition:opacity .2s;line-height:1}
+  .btn-theme:hover{opacity:.7}
+  /* LOGIN */
+  #login-screen{display:flex;align-items:center;justify-content:center;min-height:100vh;padding:24px}
+  .login-box{background:var(--bg3);border:1px solid var(--border);border-radius:16px;padding:40px;width:100%;max-width:380px}
+  .login-logo{text-align:center;margin-bottom:32px}
+  .login-logo h1{font-size:28px;font-weight:800;letter-spacing:-1px}
+  .login-logo p{color:var(--muted);font-size:14px;margin-top:6px}
+  .form-group{margin-bottom:16px}
+  .form-group label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px;font-weight:500}
+  .form-group input{width:100%;background:var(--bg4);border:1px solid var(--border);border-radius:8px;padding:12px 14px;color:var(--text);font-size:15px;outline:none;transition:border .2s}
+  .form-group input:focus{border-color:var(--green)}
+  .btn-login{width:100%;background:var(--green);color:#fff;border:none;border-radius:8px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;margin-top:8px;transition:opacity .2s}
+  .btn-login:hover{opacity:.9}
+  .login-err{color:var(--red);font-size:13px;text-align:center;margin-top:12px;min-height:20px}
+  /* APP */
+  #app{display:none;flex-direction:column;min-height:100vh;max-width:900px;margin:0 auto}
+  /* HEADER */
+  .header{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg);z-index:100}
+  .header-brand{font-size:18px;font-weight:800;letter-spacing:-0.5px}
+  .header-right{display:flex;align-items:center;gap:12px}
+  .conn-dot{width:8px;height:8px;border-radius:50%;background:var(--muted2)}
+  .conn-dot.online{background:var(--green)}
+  .btn-logout{background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;padding:4px 8px;border-radius:6px;transition:color .2s}
+  .btn-logout:hover{color:var(--text)}
+  /* TABS */
+  .tabs{display:flex;border-bottom:1px solid var(--border);padding:0 20px;overflow-x:auto;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{flex-shrink:0;padding:12px 16px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:color .2s,border-color .2s}
+  .tab.active{color:var(--text);border-color:var(--green)}
+  /* PANELS */
+  .panel{display:none;padding:20px;flex:1}
+  .panel.active{display:block}
+  /* CARDS */
+  .card{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+  .card-label{font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:500;text-transform:uppercase;letter-spacing:.05em}
+  .card-value{font-size:22px;font-weight:700}
+  .card-value.green{color:var(--green)}
+  /* LIVE */
+  .live-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px}
+  @media(min-width:600px){.live-grid{grid-template-columns:repeat(4,1fr)}}
+  .status-row{display:flex;align-items:center;gap:8px;margin-bottom:16px}
+  .status-badge{padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600}
+  .status-badge.running{background:var(--green-bg);color:#6ee7b7}
+  .status-badge.stopped{background:var(--red-bg);color:#fca5a5}
+  .progress-wrap{margin-bottom:16px}
+  .progress-bar-bg{background:var(--bg4);border-radius:99px;height:8px;overflow:hidden}
+  .progress-bar-fill{background:var(--green);height:100%;border-radius:99px;transition:width .5s}
+  .progress-label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:6px}
+  .current-domain{background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px 16px;font-family:monospace;font-size:16px;color:var(--green);margin-bottom:16px;min-height:46px;display:flex;align-items:center}
+  /* AVAILABLE */
+  .search-bar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+  .search-bar input{flex:1;min-width:160px;background:var(--bg4);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-size:14px;outline:none}
+  .search-bar input:focus{border-color:var(--green)}
+  .filter-btns{display:flex;gap:6px;flex-wrap:wrap}
+  .filter-btn{padding:8px 12px;border-radius:8px;background:var(--bg4);border:1px solid var(--border);color:var(--muted);font-size:13px;cursor:pointer;transition:all .2s;white-space:nowrap}
+  .filter-btn.active{background:var(--green);border-color:var(--green);color:#fff}
+  .domain-list{display:flex;flex-direction:column;gap:8px}
+  .domain-item{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .domain-name{font-family:monospace;font-size:15px;font-weight:600;flex:1}
+  .domain-meta{font-size:11px;color:var(--muted);margin-top:2px}
+  .domain-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+  .btn-icon{background:var(--bg4);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--muted);cursor:pointer;font-size:13px;transition:all .2s;text-decoration:none;display:inline-flex;align-items:center}
+  .btn-icon:hover{color:var(--text);border-color:var(--muted2)}
+  .btn-icon.fav-on{color:#f59e0b;border-color:#78350f;background:#451a03}
+  .badge-len{font-size:11px;padding:2px 7px;border-radius:99px;background:var(--bg4);color:var(--muted);border:1px solid var(--border)}
+  .domain-value{font-size:11px;color:var(--green);margin-top:2px}
+  .score-badge{font-size:11px;font-weight:700;padding:3px 8px;border-radius:6px;flex-shrink:0;min-width:32px;text-align:center}
+  .score-s{background:#14532d;color:#86efac}
+  .score-a{background:#164e63;color:#67e8f9}
+  .score-b{background:#713f12;color:#fcd34d}
+  .score-c{background:#27272a;color:#a1a1aa}
+  body.light .score-s{background:#d1fae5;color:#065f46}
+  body.light .score-a{background:#cffafe;color:#0e7490}
+  body.light .score-b{background:#fef3c7;color:#92400e}
+  body.light .score-c{background:#f4f4f5;color:#52525b}
+  .sort-btns{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+  .sort-btn{padding:6px 12px;border-radius:8px;background:var(--bg4);border:1px solid var(--border);color:var(--muted);font-size:12px;cursor:pointer;transition:all .2s}
+  .sort-btn.active{background:#1e3a5f;border-color:#3b82f6;color:#93c5fd}
+  /* WATCH */
+  .watch-item{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;display:flex;align-items:center;gap:12px;margin-bottom:8px}
+  .watch-item.urgent{border-color:#ef4444;background:#1c0a0a}
+  .watch-item.soon{border-color:#f59e0b;background:#1c1007}
+  body.light .watch-item.urgent{background:#fff1f2;border-color:#f87171}
+  body.light .watch-item.soon{background:#fffbeb;border-color:#fbbf24}
+  .days-badge{font-size:13px;font-weight:700;padding:4px 10px;border-radius:8px;white-space:nowrap;flex-shrink:0}
+  .days-badge.urgent{background:#7f1d1d;color:#fca5a5}
+  .days-badge.soon{background:#78350f;color:#fcd34d}
+  .days-badge.ok{background:#14532d;color:#86efac}
+  body.light .days-badge.urgent{background:#fee2e2;color:#b91c1c}
+  body.light .days-badge.soon{background:#fef3c7;color:#92400e}
+  body.light .days-badge.ok{background:#d1fae5;color:#065f46}
+  .watch-info{flex:1;min-width:0}
+  .watch-domain{font-family:monospace;font-size:15px;font-weight:600}
+  .watch-meta{font-size:11px;color:var(--muted);margin-top:3px}
+  .watch-summary{display:flex;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+  .watch-stat{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:12px 16px;flex:1;min-width:100px}
+  .watch-stat-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+  .watch-stat-val{font-size:20px;font-weight:700;margin-top:4px}
+  .empty-state{text-align:center;padding:60px 20px;color:var(--muted)}
+  .empty-state .icon{font-size:40px;margin-bottom:12px}
+  /* STATS */
+  .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:16px}
+  .chart-wrap{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+  .chart-wrap h3{font-size:14px;color:var(--muted);margin-bottom:16px;font-weight:500}
+  /* CONTROL */
+  .ctrl-section{background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:12px}
+  .ctrl-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .ctrl-title{font-size:15px;font-weight:600}
+  .ctrl-subtitle{font-size:12px;color:var(--muted);margin-top:2px}
+  .toggle-btn{padding:8px 20px;border-radius:20px;border:none;cursor:pointer;font-weight:600;font-size:14px;transition:all .2s}
+  .toggle-btn.running{background:var(--red-bg);color:#fca5a5}
+  .toggle-btn.stopped{background:var(--green-bg);color:#6ee7b7}
+  .slider-wrap{margin-bottom:8px}
+  .slider-label{display:flex;justify-content:space-between;margin-bottom:8px;font-size:14px}
+  .slider-label span:last-child{color:var(--green);font-weight:700}
+  input[type=range]{width:100%;-webkit-appearance:none;height:6px;border-radius:99px;background:var(--bg4);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--green);cursor:pointer;transition:transform .2s}
+  input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2)}
+  .slider-hints{display:flex;justify-content:space-between;font-size:11px;color:var(--muted2)}
+  .checkbox-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
+  .checkbox-row:last-child{border-bottom:none}
+  .checkbox-row label{font-size:14px;cursor:pointer;display:flex;align-items:center;gap:8px}
+  .switch{position:relative;display:inline-block;width:44px;height:24px}
+  .switch input{opacity:0;width:0;height:0}
+  .slider{position:absolute;cursor:pointer;inset:0;background:var(--bg4);border-radius:99px;transition:.3s}
+  .slider:before{position:absolute;content:"";height:18px;width:18px;left:3px;bottom:3px;background:var(--muted2);border-radius:50%;transition:.3s}
+  input:checked+.slider{background:var(--green)}
+  input:checked+.slider:before{transform:translateX(20px);background:#fff}
+  .save-btn{width:100%;padding:14px;background:var(--green);color:#fff;border:none;border-radius:var(--radius);font-size:15px;font-weight:700;cursor:pointer;margin-top:8px;transition:all .2s}
+  .save-btn:hover{opacity:.9}
+  .save-btn.saved{background:var(--green-dark)}
+  /* TOAST */
+  .toast{position:fixed;bottom:24px;right:24px;background:var(--green);color:#fff;padding:12px 20px;border-radius:10px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .3s;z-index:999}
+  .toast.show{opacity:1}
+  /* SCROLLBAR */
+  ::-webkit-scrollbar{width:4px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+  .note-input{width:100%;background:var(--bg4);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);font-size:12px;margin-top:8px;outline:none;resize:none}
+  .note-input:focus{border-color:var(--green)}
+  .load-more{width:100%;padding:12px;background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius);color:var(--muted);cursor:pointer;font-size:14px;margin-top:8px;transition:all .2s}
+  .load-more:hover{color:var(--text);border-color:var(--muted2)}
+  .list-info{font-size:12px;color:var(--muted);margin-bottom:10px;padding:0 2px}
+  .loading-bar{text-align:center;padding:40px 20px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">
+      <h1>domaino</h1>
+      <p>Domain tarama dashboard</p>
+    </div>
+    <div class="form-group">
+      <label>Kullanıcı Adı</label>
+      <input type="text" id="login-user" placeholder="kullanıcı adı" autocomplete="username">
+    </div>
+    <div class="form-group">
+      <label>Şifre</label>
+      <input type="password" id="login-pass" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn-login" onclick="doLogin()">Giriş Yap</button>
+    <div class="login-err" id="login-err"></div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="header">
+    <div class="header-brand">domaino</div>
+    <div class="header-right">
+      <div class="conn-dot" id="conn-dot"></div>
+      <span id="conn-label" style="font-size:12px;color:var(--muted)">bağlanıyor</span>
+      <button class="btn-theme" id="theme-btn" onclick="toggleTheme()" title="Tema değiştir">🌙</button>
+      <button class="btn-logout" onclick="doLogout()">Çıkış</button>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" onclick="showTab('live',this)">Canlı</div>
+    <div class="tab" onclick="showTab('available',this)">Müsait <span id="avail-count-badge" style="font-size:11px;color:var(--muted)"></span></div>
+    <div class="tab" onclick="showTab('favorites',this)">Favoriler</div>
+    <div class="tab" onclick="showTab('stats',this)">İstatistik</div>
+    <div class="tab" onclick="showTab('control',this)">Kontrol</div>
+    <div class="tab" onclick="showTab('watch',this)">⏰ Takip <span id="watch-count-badge" style="font-size:11px;color:var(--muted)"></span></div>
+  </div>
+
+  <!-- LIVE -->
+  <div id="panel-live" class="panel active">
+    <div class="status-row">
+      <div class="status-badge stopped" id="scan-badge">⏹ Durdu</div>
+      <span style="font-size:13px;color:var(--muted)" id="scan-length-label"></span>
+    </div>
+    <div class="live-grid">
+      <div class="card">
+        <div class="card-label">Taranan</div>
+        <div class="card-value" id="stat-offset">—</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Toplam</div>
+        <div class="card-value" id="stat-total">—</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Bulunan</div>
+        <div class="card-value green" id="stat-found">—</div>
+      </div>
+      <div class="card">
+        <div class="card-label">ETA</div>
+        <div class="card-value" id="stat-eta" style="font-size:16px">—</div>
+      </div>
+    </div>
+    <div class="progress-wrap">
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-fill" style="width:0%"></div></div>
+      <div class="progress-label"><span id="progress-pct">%0</span><span id="progress-domain">—</span></div>
+    </div>
+    <div class="current-domain" id="current-domain">bekleniyor...</div>
+    <div style="margin-top:16px">
+      <div style="font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px">Son Bulunanlar</div>
+      <div id="live-found-list" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+  </div>
+
+  <!-- AVAILABLE -->
+  <div id="panel-available" class="panel">
+    <div class="search-bar">
+      <input type="text" id="search-input" placeholder="domain ara..." oninput="onSearchInput()">
+      <div class="filter-btns">
+        <button class="filter-btn active" onclick="setFilter('all',this)">Tümü</button>
+        <button class="filter-btn" onclick="setFilter('3',this)">3 Harf</button>
+        <button class="filter-btn" onclick="setFilter('4',this)">4 Harf</button>
+        <button class="filter-btn" onclick="setFilter('5',this)">5 Harf</button>
+      </div>
+    </div>
+    <div class="sort-btns">
+      <button class="sort-btn active" onclick="setSort('score',this)">★ En Değerli</button>
+      <button class="sort-btn" onclick="setSort('new',this)">🕐 En Yeni</button>
+      <button class="sort-btn" onclick="setSort('len',this)">Uzunluk</button>
+    </div>
+    <div class="list-info" id="list-info"></div>
+    <div id="domain-list" class="domain-list"></div>
+  </div>
+
+  <!-- FAVORITES -->
+  <div id="panel-favorites" class="panel">
+    <div id="fav-list" class="domain-list"></div>
+  </div>
+
+  <!-- STATS -->
+  <div id="panel-stats" class="panel">
+    <div class="stats-grid">
+      <div class="card">
+        <div class="card-label">Toplam Bulunan</div>
+        <div class="card-value green" id="total-found">—</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Bugün</div>
+        <div class="card-value" id="today-found">—</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Son Tarama</div>
+        <div class="card-value" id="last-run" style="font-size:14px">—</div>
+      </div>
+      <div class="card">
+        <div class="card-label">Günlük Ort.</div>
+        <div class="card-value" id="daily-avg">—</div>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <h3>Son 14 Gün</h3>
+      <canvas id="stats-chart" height="200"></canvas>
+    </div>
+  </div>
+
+  <!-- CONTROL -->
+  <div id="panel-control" class="panel">
+    <div class="ctrl-section">
+      <div class="ctrl-header">
+        <div>
+          <div class="ctrl-title">Scanner Durumu</div>
+          <div class="ctrl-subtitle" id="ctrl-status-sub">yükleniyor...</div>
+        </div>
+        <button class="toggle-btn stopped" id="toggle-btn" onclick="toggleScanner()">▶ Başlat</button>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="slider-wrap">
+        <div class="slider-label"><span>Günlük 5-Char Dilim</span><span id="slice-val">50,000</span></div>
+        <input type="range" id="slice-range" min="10000" max="200000" step="5000" value="50000" oninput="updateSlider('slice')">
+        <div class="slider-hints"><span>10k</span><span>200k</span></div>
+      </div>
+      <div class="slider-wrap" style="margin-top:16px">
+        <div class="slider-label"><span>DNS Concurrency</span><span id="conc-val">100</span></div>
+        <input type="range" id="conc-range" min="50" max="500" step="25" value="100" oninput="updateSlider('conc')">
+        <div class="slider-hints"><span>50</span><span>500</span></div>
+      </div>
+      <div class="slider-wrap" style="margin-top:16px">
+        <div class="slider-label">
+          <span>Min. Kalite Skoru (WHOIS filtresi)</span>
+          <span id="minscore-val" style="color:var(--green);font-weight:700">0 — kapalı</span>
+        </div>
+        <input type="range" id="minscore-range" min="0" max="80" step="5" value="0" oninput="updateSlider('minscore')">
+        <div class="slider-hints"><span>0 (hepsi)</span><span>80 (sadece S/A)</span></div>
+        <div style="font-size:11px;color:var(--muted);margin-top:6px" id="minscore-hint"></div>
+      </div>
+    </div>
+
+    <div class="ctrl-section">
+      <div class="ctrl-title" style="margin-bottom:12px">Tarama Boyutları</div>
+      <div class="checkbox-row">
+        <label><span>3 Karakterli</span></label>
+        <label class="switch"><input type="checkbox" id="chk-3" checked><span class="slider"></span></label>
+      </div>
+      <div class="checkbox-row">
+        <label><span>4 Karakterli</span></label>
+        <label class="switch"><input type="checkbox" id="chk-4" checked><span class="slider"></span></label>
+      </div>
+      <div class="checkbox-row">
+        <label><span>5 Karakterli</span></label>
+        <label class="switch"><input type="checkbox" id="chk-5" checked><span class="slider"></span></label>
+      </div>
+      <div class="checkbox-row">
+        <label><span>6 Karakterli</span></label>
+        <label class="switch"><input type="checkbox" id="chk-6"><span class="slider"></span></label>
+      </div>
+    </div>
+
+    <button class="save-btn" id="save-btn" onclick="saveControl()">Kaydet</button>
+  </div>
+
+  <!-- WATCH -->
+  <div id="panel-watch" class="panel">
+    <div class="watch-summary">
+      <div class="watch-stat">
+        <div class="watch-stat-label">Toplam Takip</div>
+        <div class="watch-stat-val" id="watch-total">—</div>
+      </div>
+      <div class="watch-stat">
+        <div class="watch-stat-label">Kritik (≤7 gün)</div>
+        <div class="watch-stat-val" style="color:var(--red)" id="watch-urgent">—</div>
+      </div>
+      <div class="watch-stat">
+        <div class="watch-stat-label">Yakın (≤30 gün)</div>
+        <div class="watch-stat-val" style="color:var(--yellow)" id="watch-soon">—</div>
+      </div>
+    </div>
+    <div id="watch-list"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script data-cfasync="false" src="config.js"></script>
+<script data-cfasync="false">
+
+// --- AUTH ---
+function doLogin() {
+  const u = document.getElementById('login-user').value.trim();
+  const p = document.getElementById('login-pass').value;
+  const err = document.getElementById('login-err');
+  if (u === CREDS.user && p === CREDS.pass) {
+    sessionStorage.setItem('auth', '1');
+    err.textContent = '';
+    showApp();
+  } else {
+    err.textContent = 'Kullanıcı adı veya şifre hatalı.';
+  }
+}
+function doLogout() {
+  sessionStorage.removeItem('auth');
+  location.reload();
+}
+function toggleTheme() {
+  const light = document.body.classList.toggle('light');
+  document.getElementById('theme-btn').textContent = light ? '☀️' : '🌙';
+  localStorage.setItem('theme', light ? 'light' : 'dark');
+}
+function applyTheme() {
+  const saved = localStorage.getItem('theme');
+  if (saved === 'light') {
+    document.body.classList.add('light');
+    const btn = document.getElementById('theme-btn');
+    if (btn) btn.textContent = '☀️';
+  }
+}
+document.getElementById('login-pass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+document.getElementById('login-user').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('login-pass').focus(); });
+
+// --- DOMAIN SCORING ---
+const VOWELS = new Set('aeiou');
+const RARE   = new Set('qxzj');   // düşük değerli harfler
+const PREMIUM = new Set('aeioulnrstd'); // İngilizce'de en sık kullanılan
+
+function calcScore(domain) {
+  const name = domain.replace(/\.com$/, '').toLowerCase();
+  const len  = name.length;
+  if (len < 3 || len > 6) return 0;
+  let score = 0;
+
+  // 1. UZUNLUK — kısa domain = çok daha değerli (40 puan)
+  score += { 3: 40, 4: 26, 5: 12, 6: 4 }[len] ?? 0;
+
+  // 2. NADİR HARF YOK — q, x, z, j telaffuzu zorlaştırır (20 puan)
+  const rareCnt = [...name].filter(c => RARE.has(c)).length;
+  score += Math.max(0, 20 - rareCnt * 8);
+
+  // 3. SELSİZ/SESSIZ DENGESİ — ideal %33-55 sesli (20 puan)
+  const vowelCnt = [...name].filter(c => VOWELS.has(c)).length;
+  const ratio = vowelCnt / len;
+  if (ratio >= 0.33 && ratio <= 0.55) score += 20;
+  else if (ratio >= 0.20 && ratio <= 0.70) score += 10;
+  else score += 3;
+
+  // 4. CONSONANT CLUSTER — arka arkaya ünsüz zorlaştırır (20 puan)
+  let maxCluster = 0, cur = 0;
+  for (const c of name) {
+    if (VOWELS.has(c)) { cur = 0; }
+    else { cur++; maxCluster = Math.max(maxCluster, cur); }
+  }
+  if (maxCluster <= 1) score += 20;
+  else if (maxCluster === 2) score += 10;
+  // 3+ = 0 puan
+
+  // 5. MARKA PATERNİ BONUSU — CVCV, CVC, VCV en iyi pattern (bonus 10 puan)
+  const pat = [...name].map(c => VOWELS.has(c) ? 'V' : 'C').join('');
+  if (/^(CV)+C?$|^(VC)+V?$/.test(pat)) score += 10; // mükemmel alternatif
+  else if (!/CCC|VVV/.test(pat)) score += 5;          // en az kötü cluster yok
+
+  return Math.min(100, Math.round(score));
+}
+
+function scoreGrade(score) {
+  if (score >= 82) return 'S'; // Mükemmel
+  if (score >= 65) return 'A'; // Çok iyi
+  if (score >= 48) return 'B'; // Orta
+  return 'C';                   // Düşük
+}
+
+// --- APP STATE ---
+const PAGE_SIZE = 50;
+let db, allDomains = [], statsData = null, currentFilter = 'all', ctrlSettings = {};
+let chartInst = null, visibleCount = PAGE_SIZE, searchDebounce = null, fbLoaded = false;
+let currentSort = 'score';
+
+function showApp() {
+  document.getElementById('login-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  applyTheme();
+  initFirebase();
+}
+
+// --- TABS ---
+function showTab(id, el) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('panel-'+id).classList.add('active');
+  el.classList.add('active');
+  if (id === 'available') renderDomains();
+  if (id === 'favorites') renderFavorites();
+  if (id === 'stats' && statsData) renderChart();
+  if (id === 'watch' && window._watchList) renderWatch(window._watchList);
+}
+
+// --- FIREBASE ---
+function initFirebase() {
+  firebase.initializeApp(FB_CONFIG);
+  db = firebase.database();
+
+  db.ref('.info/connected').on('value', snap => {
+    const on = snap.val();
+    document.getElementById('conn-dot').className = 'conn-dot' + (on ? ' online' : '');
+    document.getElementById('conn-label').textContent = on ? 'bağlı' : 'bağlantı yok';
+  });
+
+  db.ref('/scan/status').on('value', snap => {
+    const s = snap.val();
+    if (!s) return;
+    const pct = s.total > 0 ? Math.min(100, (s.offset / s.total) * 100) : 0;
+    document.getElementById('scan-badge').className = 'status-badge ' + (s.scanning ? 'running' : 'stopped');
+    document.getElementById('scan-badge').textContent = s.scanning ? '🟢 Çalışıyor' : '⏹ Durdu';
+    document.getElementById('scan-length-label').textContent = s.length ? `${s.length} karakter taranıyor` : '';
+    document.getElementById('stat-offset').textContent = fmtNum(s.offset);
+    document.getElementById('stat-total').textContent = fmtNum(s.total);
+    document.getElementById('progress-fill').style.width = pct + '%';
+    document.getElementById('progress-pct').textContent = '%' + pct.toFixed(1);
+    document.getElementById('progress-domain').textContent = `${fmtNum(s.offset)} / ${fmtNum(s.total)}`;
+    if (s.scanning && s.started_at && s.offset > 0 && s.total > 0) {
+      const elapsed = (Date.now() - new Date(s.started_at).getTime()) / 1000;
+      const rate = s.offset / elapsed;
+      const remaining = rate > 0 ? (s.total - s.offset) / rate : 0;
+      document.getElementById('stat-eta').textContent = fmtDuration(remaining);
+    } else {
+      document.getElementById('stat-eta').textContent = '—';
+    }
+  });
+
+  db.ref('/scan/current').on('value', snap => {
+    const v = snap.val() || '—';
+    document.getElementById('current-domain').textContent = v;
+  });
+
+  // once() ile tek seferlik yükle — 49k domain için sürekli dinleme çok ağır
+  const listEl = document.getElementById('domain-list');
+  listEl.innerHTML = '<div class="loading-bar">Domainler yükleniyor...</div>';
+  db.ref('/available').once('value', snap => {
+    const val = snap.val();
+    allDomains = val ? Object.entries(val).map(([id, d]) => ({
+      id, domain: d.domain, found_at: d.found_at, length: d.length,
+      favorited: d.favorited ?? false, note: d.note ?? '',
+      goValue: d.goValue, listPrice: d.listPrice
+    })).sort((a,b) => b.found_at.localeCompare(a.found_at)) : [];
+    fbLoaded = true;
+    document.getElementById('avail-count-badge').textContent = allDomains.length ? `(${allDomains.length})` : '';
+    document.getElementById('stat-found').textContent = allDomains.length;
+    if (document.getElementById('panel-available').classList.contains('active')) renderDomains();
+    if (document.getElementById('panel-favorites').classList.contains('active')) renderFavorites();
+  });
+
+  db.ref('/stats').on('value', snap => {
+    const s = snap.val();
+    if (!s) return;
+    statsData = s;
+    document.getElementById('total-found').textContent = fmtNum(s.total_found);
+    document.getElementById('today-found').textContent = fmtNum(s.today_found);
+    if (s.last_run) document.getElementById('last-run').textContent = fmtDate(s.last_run);
+    if (s.history && s.history.length > 0) {
+      const total = s.history.reduce((acc,h) => acc + h.count, 0);
+      document.getElementById('daily-avg').textContent = Math.round(total / s.history.length);
+    }
+    if (document.getElementById('panel-stats').classList.contains('active')) renderChart();
+  });
+
+  // Canlı feed — son 20 bulunan, anlık güncellenir (once() değil on() ile)
+  db.ref('/available').orderByChild('found_at').limitToLast(20).on('value', snap => {
+    const val = snap.val();
+    const list = val ? Object.values(val)
+      .sort((a, b) => b.found_at.localeCompare(a.found_at)) : [];
+    const el = document.getElementById('live-found-list');
+    if (!el) return;
+    if (list.length === 0) { el.innerHTML = '<div style="color:var(--muted);font-size:13px">henüz domain bulunamadı</div>'; return; }
+    el.innerHTML = list.map(d => {
+      const score = calcScore(d.domain);
+      const grade = scoreGrade(score);
+      const age = timeAgo(d.found_at);
+      const ncUrl = `https://www.namecheap.com/domains/registration/results/?domain=${d.domain}`;
+      return `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:10px">
+        <span class="score-badge score-${grade.toLowerCase()}">${grade} ${score}</span>
+        <span style="font-family:monospace;font-size:14px;font-weight:600;flex:1">${d.domain}</span>
+        <span style="font-size:11px;color:var(--muted)">${age}</span>
+        <a href="${ncUrl}" target="_blank" class="btn-icon" style="font-size:11px">NC</a>
+      </div>`;
+    }).join('');
+  });
+
+  db.ref('/watch').on('value', snap => {
+    const val = snap.val();
+    const list = val ? Object.entries(val).map(([id, d]) => ({ id, ...d }))
+      .filter(d => d.domain)
+      .sort((a, b) => (a.days_left ?? 999) - (b.days_left ?? 999)) : [];
+    const urgent = list.filter(d => d.days_left <= 7).length;
+    const soon   = list.filter(d => d.days_left > 7 && d.days_left <= 30).length;
+    document.getElementById('watch-total').textContent = list.length || '0';
+    document.getElementById('watch-urgent').textContent = urgent || '0';
+    document.getElementById('watch-soon').textContent = soon || '0';
+    document.getElementById('watch-count-badge').textContent = list.length ? `(${list.length})` : '';
+    if (document.getElementById('panel-watch').classList.contains('active')) renderWatch(list);
+    window._watchList = list;
+  });
+
+  db.ref('/control').on('value', snap => {
+    const val = snap.val();
+    if (!val) return;
+    ctrlSettings = { ...val };
+    const isRun = val.command === 'run';
+    const btn = document.getElementById('toggle-btn');
+    btn.className = 'toggle-btn ' + (isRun ? 'running' : 'stopped');
+    btn.textContent = isRun ? '⏹ Durdur' : '▶ Başlat';
+    document.getElementById('ctrl-status-sub').textContent = isRun ? '🟢 Çalışıyor' : '🔴 Durduruldu';
+    const slice = val.slice ?? 50000;
+    const conc = val.concurrency ?? 100;
+    document.getElementById('slice-range').value = slice;
+    document.getElementById('slice-val').textContent = fmtNum(slice);
+    document.getElementById('conc-range').value = conc;
+    document.getElementById('conc-val').textContent = conc;
+    document.getElementById('chk-3').checked = val.scan_3 !== false;
+    document.getElementById('chk-4').checked = val.scan_4 !== false;
+    document.getElementById('chk-5').checked = val.scan_5 !== false;
+    document.getElementById('chk-6').checked = val.scan_6 === true;
+    const ms = val.min_score ?? 0;
+    document.getElementById('minscore-range').value = ms;
+    document.getElementById('minscore-val').textContent = ms === 0 ? '0 — kapalı' : ms;
+    const hint = MINSCORE_HINTS[ms] || MINSCORE_HINTS[Math.floor(ms/10)*10] || '';
+    document.getElementById('minscore-hint').textContent = hint;
+  });
+}
+
+// --- DOMAIN LIST ---
+function setSort(s, el) {
+  currentSort = s;
+  visibleCount = PAGE_SIZE;
+  document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderDomains();
+}
+
+function setFilter(f, el) {
+  currentFilter = f;
+  visibleCount = PAGE_SIZE;
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  renderDomains();
+}
+
+function onSearchInput() {
+  clearTimeout(searchDebounce);
+  searchDebounce = setTimeout(() => {
+    visibleCount = PAGE_SIZE;
+    renderDomains();
+  }, 300);
+}
+
+function getSortedFiltered() {
+  const q = (document.getElementById('search-input').value || '').toLowerCase().trim();
+  let list = allDomains.filter(d => {
+    if (currentFilter !== 'all' && String(d.length) !== currentFilter) return false;
+    if (q && !d.domain.includes(q)) return false;
+    return true;
+  });
+
+  // Skor önceden hesapla — her render'da tekrar hesaplamayalım
+  list.forEach(d => { if (d._score == null) d._score = calcScore(d.domain); });
+
+  if (currentSort === 'score') {
+    list.sort((a, b) => {
+      // GoDaddy değeri varsa onu önceliklendir
+      const av = (a.goValue || 0) > 0 ? a._score + Math.min(30, Math.log10(a.goValue) * 10) : a._score;
+      const bv = (b.goValue || 0) > 0 ? b._score + Math.min(30, Math.log10(b.goValue) * 10) : b._score;
+      return bv - av;
+    });
+  } else if (currentSort === 'new') {
+    list.sort((a, b) => b.found_at.localeCompare(a.found_at));
+  } else if (currentSort === 'len') {
+    list.sort((a, b) => a.length - b.length || b._score - a._score);
+  }
+
+  return list;
+}
+
+function renderDomains() {
+  const el = document.getElementById('domain-list');
+  const infoEl = document.getElementById('list-info');
+  if (!fbLoaded) { el.innerHTML = '<div class="loading-bar">Domainler yükleniyor...</div>'; return; }
+  const list = getSortedFiltered();
+  if (list.length === 0) { el.innerHTML = emptyState('Domain bulunamadı'); infoEl.textContent = ''; return; }
+  const slice = list.slice(0, visibleCount);
+  const remaining = list.length - slice.length;
+  infoEl.textContent = `${list.length.toLocaleString('tr-TR')} domain · ${slice.length} gösteriliyor`;
+  const frag = document.createDocumentFragment();
+  const wrap = document.createElement('div');
+  wrap.className = 'domain-list';
+  wrap.innerHTML = slice.map(d => domainCard(d)).join('');
+  if (remaining > 0) {
+    wrap.innerHTML += `<button class="load-more" onclick="loadMore()">Daha fazla göster (${remaining.toLocaleString('tr-TR')} kaldı)</button>`;
+  }
+  el.innerHTML = '';
+  el.appendChild(wrap);
+}
+
+function loadMore() {
+  visibleCount += PAGE_SIZE;
+  renderDomains();
+}
+
+function renderFavorites() {
+  const favs = allDomains.filter(d => d.favorited);
+  const el = document.getElementById('fav-list');
+  if (favs.length === 0) { el.innerHTML = emptyState('Henüz favori yok'); return; }
+  el.innerHTML = favs.map(d => domainCard(d)).join('');
+}
+
+function domainCard(d) {
+  const age = timeAgo(d.found_at);
+  const score = d._score ?? calcScore(d.domain);
+  const grade = scoreGrade(score);
+  const gradeLabel = { S:'S', A:'A', B:'B', C:'C' }[grade];
+  const gdVal = d.goValue ? `<span style="color:var(--green);font-weight:600">~$${Math.round(d.goValue).toLocaleString()}</span>` : '';
+  const ncUrl = `https://www.namecheap.com/domains/registration/results/?domain=${d.domain}`;
+  const gdUrl = `https://www.godaddy.com/domainsearch/find?checkAvail=1&domainToCheck=${d.domain}`;
+  return `<div class="domain-item" id="item-${d.id}">
+    <span class="score-badge score-${grade.toLowerCase()}" title="Değerleme skoru: ${score}/100">${gradeLabel} ${score}</span>
+    <div style="flex:1;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <div class="domain-name">${d.domain}</div>
+        <span class="badge-len">${d.length}h</span>
+        ${gdVal}
+      </div>
+      <div class="domain-meta">${age}</div>
+      ${d.note ? `<div style="font-size:12px;color:var(--muted);margin-top:4px;font-style:italic">${escHtml(d.note)}</div>` : ''}
+    </div>
+    <div class="domain-actions">
+      <button class="btn-icon ${d.favorited ? 'fav-on' : ''}" onclick="toggleFav('${d.id}',${d.favorited})" title="Favori">★</button>
+      <a class="btn-icon" href="${ncUrl}" target="_blank" title="Namecheap">NC</a>
+      <a class="btn-icon" href="${gdUrl}" target="_blank" title="GoDaddy">GD</a>
+      <a class="btn-icon" href="https://www.whois.com/whois/${d.domain}" target="_blank" title="Whois">WH</a>
+    </div>
+  </div>`;
+}
+
+// --- WATCH LIST ---
+function renderWatch(list) {
+  const el = document.getElementById('watch-list');
+  if (!list || list.length === 0) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">⏰</div>Takip listesi boş — yakında sona erecek domain bulunamadı</div>';
+    return;
+  }
+  el.innerHTML = list.map(d => {
+    const days = d.days_left ?? '?';
+    const tier = days <= 7 ? 'urgent' : days <= 30 ? 'soon' : 'ok';
+    const tierLabel = days <= 7 ? '🔴' : days <= 30 ? '🟡' : '🟢';
+    const expiry = d.expires_at ? d.expires_at.slice(0, 10) : '?';
+    const added  = d.added_at  ? timeAgo(d.added_at) : '';
+    const ncUrl  = `https://www.namecheap.com/domains/registration/results/?domain=${d.domain}`;
+    const gdUrl  = `https://www.godaddy.com/domainsearch/find?checkAvail=1&domainToCheck=${d.domain}`;
+    const whUrl  = `https://www.whois.com/whois/${d.domain}`;
+    const n7 = d.notified_7 ? '<span style="color:var(--muted);font-size:10px">7g ✓</span>' : '';
+    const n1 = d.notified_1 ? '<span style="color:var(--muted);font-size:10px">1g ✓</span>' : '';
+    return `<div class="watch-item ${tier}">
+      <div class="days-badge ${tier}">${tierLabel} ${days}g</div>
+      <div class="watch-info">
+        <div class="watch-domain">${d.domain}</div>
+        <div class="watch-meta">Bitiş: ${expiry} · Eklenme: ${added} ${n7} ${n1}</div>
+      </div>
+      <div class="domain-actions">
+        <a class="btn-icon" href="${ncUrl}" target="_blank" title="Namecheap">NC</a>
+        <a class="btn-icon" href="${gdUrl}" target="_blank" title="GoDaddy">GD</a>
+        <a class="btn-icon" href="${whUrl}" target="_blank" title="Whois">WH</a>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleFav(id, current) {
+  db.ref('/available/' + id).update({ favorited: !current });
+}
+
+function emptyState(msg) {
+  return `<div class="empty-state"><div class="icon">🔍</div>${msg}</div>`;
+}
+
+// --- STATS CHART ---
+function renderChart() {
+  if (!statsData || !statsData.history) return;
+  const hist = statsData.history.slice(-14);
+  const labels = hist.map(h => h.date.slice(5));
+  const data = hist.map(h => h.count);
+  const ctx = document.getElementById('stats-chart').getContext('2d');
+  if (chartInst) chartInst.destroy();
+  chartInst = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ data, backgroundColor: '#10b981', borderRadius: 6, borderSkipped: false }]
+    },
+    options: {
+      responsive: true, plugins: { legend: { display: false } },
+      scales: {
+        x: { grid: { color: '#27272a' }, ticks: { color: '#71717a', font: { size: 11 } } },
+        y: { grid: { color: '#27272a' }, ticks: { color: '#71717a', font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// --- CONTROL ---
+const MINSCORE_HINTS = {
+  0:  'Tüm domainler WHOIS\'e gider — en yavaş, en kapsamlı',
+  40: '~%54 azalma — kötü harf kombinasyonları atlanır',
+  50: '~%75 azalma — sadece okunabilir domainler kontrol edilir',
+  60: '~%90 azalma — CVCV tipi kaliteli domainler (önerilen)',
+  70: '~%98 azalma — sadece en mükemmel kombinasyonlar',
+  80: 'Yalnızca S sınıfı domainler (çok kısıtlı)',
+};
+
+function updateSlider(type) {
+  if (type === 'slice') {
+    const v = parseInt(document.getElementById('slice-range').value);
+    document.getElementById('slice-val').textContent = fmtNum(v);
+  } else if (type === 'conc') {
+    const v = parseInt(document.getElementById('conc-range').value);
+    document.getElementById('conc-val').textContent = v;
+  } else if (type === 'minscore') {
+    const v = parseInt(document.getElementById('minscore-range').value);
+    document.getElementById('minscore-val').textContent = v === 0 ? '0 — kapalı' : v;
+    const hint = MINSCORE_HINTS[v] || MINSCORE_HINTS[Math.floor(v/10)*10] || '';
+    document.getElementById('minscore-hint').textContent = hint;
+  }
+}
+
+function toggleScanner() {
+  const isRun = ctrlSettings.command === 'run';
+  const newCmd = isRun ? 'stop' : 'run';
+  db.ref('/control').update({ command: newCmd });
+}
+
+function saveControl() {
+  const data = {
+    command: ctrlSettings.command ?? 'run',
+    slice: parseInt(document.getElementById('slice-range').value),
+    concurrency: parseInt(document.getElementById('conc-range').value),
+    scan_3: document.getElementById('chk-3').checked,
+    scan_4: document.getElementById('chk-4').checked,
+    scan_5: document.getElementById('chk-5').checked,
+    scan_6: document.getElementById('chk-6').checked,
+    min_score: parseInt(document.getElementById('minscore-range').value),
+  };
+  db.ref('/control').set(data).then(() => {
+    const btn = document.getElementById('save-btn');
+    btn.textContent = '✓ Kaydedildi';
+    btn.className = 'save-btn saved';
+    setTimeout(() => { btn.textContent = 'Kaydet'; btn.className = 'save-btn'; }, 2000);
+  });
+}
+
+// --- HELPERS ---
+function fmtNum(n) {
+  if (n == null) return '—';
+  return Number(n).toLocaleString('tr-TR');
+}
+function fmtDuration(s) {
+  if (!s || s <= 0) return '—';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}s ${m}d`;
+  if (m > 0) return `${m}d`;
+  return `<1d`;
+}
+function fmtDate(iso) {
+  try { return new Date(iso).toLocaleString('tr-TR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }); }
+  catch { return iso; }
+}
+function timeAgo(iso) {
+  const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+  if (diff < 60) return 'şimdi';
+  if (diff < 3600) return Math.floor(diff/60) + 'dk önce';
+  if (diff < 86400) return Math.floor(diff/3600) + 'sa önce';
+  return Math.floor(diff/86400) + 'g önce';
+}
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// --- INIT ---
+if (sessionStorage.getItem('auth') === '1') showApp();
+</script>
+</body>
+</html>
